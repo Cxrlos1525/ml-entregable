@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Notificaciones - Municipalidad Yau{% endblock %}
+{% block page_title %}Sistema de Notificaciones{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+    <div></div>
+    <div style="display:flex;gap:10px">
+        <button class="btn btn-secondary" onclick="clasificarPendientes()">Clasificar pendientes</button>
+        <button class="btn btn-primary" onclick="generarNotificaciones()">Generar notificaciones</button>
+    </div>
+</div>
+
+<div id="resultado-accion" style="display:none" class="info-box" style="margin-bottom:16px"></div>
+
+<div class="card">
+    <div class="card-header">Historial de notificaciones enviadas</div>
+    <div class="card-body" style="padding:0">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Tramite</th>
+                    <th>Ciudadano</th>
+                    <th>Tipo tramite</th>
+                    <th>Canal</th>
+                    <th>Prioridad</th>
+                    <th>Mensaje</th>
+                    <th>Fecha envio</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-notif">
+                <tr><td colspan="9" class="loading-cell">Cargando notificaciones...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function cargarNotificaciones() {
+    fetch('/api/notificaciones').then(r => r.json()).then(data => {
+        const tbody = document.getElementById('tabla-notif');
+        if (data.notificaciones.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" class="loading-cell">Sin notificaciones aun</td></tr>';
+            return;
+        }
+        tbody.innerHTML = data.notificaciones.map(n => {
+            const canalBadge = {
+                email: '<span class="badge badge-resuelto">Email</span>',
+                sms: '<span class="badge badge-proceso">SMS</span>',
+                sistema: '<span class="badge badge-sin">Sistema</span>'
+            }[n.canal] || n.canal;
+
+            const pBadge = n.prioridad_predicha
+                ? `<span class="badge badge-${n.prioridad_predicha}">${n.prioridad_predicha.toUpperCase()}</span>`
+                : '-';
+
+            const msgCorto = n.mensaje.length > 60
+                ? n.mensaje.substring(0, 60) + '...'
+                : n.mensaje;
+
+            return `
+                <tr>
+                    <td>${n.id_notif}</td>
+                    <td>#${n.id_tramite}</td>
+                    <td>${n.ciudadano}</td>
+                    <td>${n.nombre_tramite}</td>
+                    <td>${canalBadge}</td>
+                    <td>${pBadge}</td>
+                    <td title="${n.mensaje}">${msgCorto}</td>
+                    <td>${n.fecha_envio ? n.fecha_envio.substring(0,16) : '-'}</td>
+                    <td><span class="badge badge-resuelto">${n.estado_envio}</span></td>
+                </tr>
+            `;
+        }).join('');
+    });
+}
+
+function clasificarPendientes() {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.textContent = 'Clasificando...';
+    fetch('/api/modelo/clasificar', { method: 'POST' })
+        .then(r => r.json()).then(data => {
+        btn.disabled = false;
+        btn.textContent = 'Clasificar pendientes';
+        const box = document.getElementById('resultado-accion');
+        box.style.display = 'block';
+        box.className = 'info-box info-ok';
+        box.textContent = `Se clasificaron ${data.clasificados} tramites pendientes con el modelo ML.`;
+    });
+}
+
+function generarNotificaciones() {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.textContent = 'Enviando...';
+    fetch('/api/notificaciones/generar', { method: 'POST' })
+        .then(r => r.json()).then(data => {
+        btn.disabled = false;
+        btn.textContent = 'Generar notificaciones';
+        const box = document.getElementById('resultado-accion');
+        box.style.display = 'block';
+        box.className = 'info-box info-ok';
+        box.textContent = `Se generaron y enviaron ${data.generadas} notificaciones automaticas.`;
+        cargarNotificaciones();
+    });
+}
+
+cargarNotificaciones();
+</script>
+{% endblock %}

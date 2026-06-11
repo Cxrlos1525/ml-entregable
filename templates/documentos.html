@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% block title %}Documentos - Municipalidad Yau{% endblock %}
+{% block page_title %}Gestion Documental{% endblock %}
+
+{% block content %}
+
+<div class="dashboard-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px">
+    <div class="stat-card stat-total">
+        <div class="stat-label">Total Documentos</div>
+        <div class="stat-value" id="stat-total-docs">...</div>
+    </div>
+    <div class="stat-card stat-resuelto">
+        <div class="stat-label">Tramites con docs</div>
+        <div class="stat-value" id="stat-tramites-docs">...</div>
+    </div>
+    <div class="stat-card stat-ml">
+        <div class="stat-label">Tipos distintos</div>
+        <div class="stat-value" id="stat-tipos-docs">...</div>
+    </div>
+</div>
+
+<div class="charts-row" style="margin-bottom:20px">
+    <div class="card">
+        <div class="card-header">Documentos por tipo</div>
+        <div class="card-body">
+            <div id="chart-doc-tipo"></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">Documentos por tipo de tramite</div>
+        <div class="card-body">
+            <div id="chart-doc-tramite"></div>
+        </div>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="toolbar-filters">
+        <input type="number" id="filtro-tramite-id" placeholder="Buscar por ID tramite"
+               style="padding:8px 12px;border:1px solid #d0d7e2;border-radius:7px;font-size:13px;width:200px">
+        <button class="btn btn-secondary" onclick="buscarPorTramite()">Buscar</button>
+        <button class="btn btn-secondary" onclick="cargarDocumentos()">Ver todos</button>
+    </div>
+    <button class="btn btn-primary" onclick="abrirModalDoc()">+ Subir documento</button>
+</div>
+
+<div class="card">
+    <div class="card-body" style="padding:0">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Tramite</th>
+                    <th>Ciudadano</th>
+                    <th>Tipo tramite</th>
+                    <th>Archivo</th>
+                    <th>Tipo documento</th>
+                    <th>Fecha subida</th>
+                    <th>Tamano</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-docs">
+                <tr><td colspan="9" class="loading-cell">Cargando documentos...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal subir documento -->
+<div id="modal-doc" class="modal" style="display:none">
+    <div class="modal-overlay" onclick="cerrarModalDoc()"></div>
+    <div class="modal-box modal-sm">
+        <div class="modal-header">
+            <h3>Subir Documento</h3>
+            <button class="modal-close" onclick="cerrarModalDoc()">x</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>ID del tramite</label>
+                <input type="number" id="d-tramite" placeholder="Ej: 5" min="1">
+            </div>
+            <div class="form-group">
+                <label>Tipo de documento</label>
+                <select id="d-tipo">
+                    <option>DNI</option>
+                    <option>Recibo de agua</option>
+                    <option>Plano de construccion</option>
+                    <option>Declaracion jurada</option>
+                    <option>Titulo de propiedad</option>
+                    <option>Boleta de pago</option>
+                    <option>Certificado medico</option>
+                    <option>Contrato</option>
+                    <option>Otro</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Seleccionar archivo</label>
+                <div class="file-drop-zone" id="drop-zone" onclick="document.getElementById('d-archivo').click()">
+                    <div class="file-drop-icon">&#128196;</div>
+                    <div class="file-drop-text" id="file-drop-text">
+                        Haz clic aqui o arrastra un archivo
+                    </div>
+                    <div style="font-size:11px;color:#aaa;margin-top:4px">
+                        PDF, Word, Excel, JPG, PNG — max 10MB
+                    </div>
+                </div>
+                <input type="file" id="d-archivo"
+                       accept=".pdf,.doc,.docx,.xlsx,.jpg,.jpeg,.png"
+                       style="display:none"
+                       onchange="mostrarArchivoSeleccionado(this)">
+            </div>
+            <div id="upload-progress" style="display:none;margin-top:10px">
+                <div style="background:#eef1f6;border-radius:4px;height:8px;overflow:hidden">
+                    <div id="progress-bar" style="background:#2E75B6;height:100%;width:0%;transition:width 0.3s"></div>
+                </div>
+                <div id="progress-text" style="font-size:12px;color:#888;margin-top:4px">Subiendo...</div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="cerrarModalDoc()">Cancelar</button>
+            <button class="btn btn-primary" id="btn-subir" onclick="subirDocumento()">Subir archivo</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function cargarDocumentos(idTramite) {
+    let url = '/api/documentos';
+    if (idTramite) url += '?id_tramite=' + idTramite;
+    fetch(url).then(r => r.json()).then(data => {
+        const tbody = document.getElementById('tabla-docs');
+        if (!data.documentos.length) {
+            tbody.innerHTML = '<tr><td colspan="9" class="loading-cell">No se encontraron documentos</td></tr>';
+            return;
+        }
+        tbody.innerHTML = data.documentos.map(d => `
+            <tr>
+                <td>${d.id_documento}</td>
+                <td><strong>#${d.id_tramite}</strong></td>
+                <td>${d.ciudadano}</td>
+                <td>${d.nombre_tramite}</td>
+                <td>
+                    <span style="display:inline-flex;align-items:center;gap:6px">
+                        <span style="color:#e74c3c;font-size:16px">&#128196;</span>
+                        <span style="font-size:12px">${d.nombre_archivo}</span>
+                    </span>
+                </td>
+                <td><span class="badge badge-proceso">${d.tipo_documento}</span></td>
+                <td>${d.fecha_subida}</td>
+                <td>${d.tamanio_kb} KB</td>
+                <td style="display:flex;gap:6px;align-items:center">
+                    <a href="/api/documentos/descargar/${d.id_documento}"
+                       class="btn-tabla" style="color:#27ae60;text-decoration:none">
+                       &#11015; Descargar
+                    </a>
+                    <button class="btn-tabla" style="color:#e74c3c"
+                            onclick="eliminarDoc(${d.id_documento})">Eliminar</button>
+                </td>
+            </tr>
+        `).join('');
+    });
+}
+
+function buscarPorTramite() {
+    const id = document.getElementById('filtro-tramite-id').value.trim();
+    if (id) cargarDocumentos(id);
+}
+
+function abrirModalDoc() {
+    document.getElementById('modal-doc').style.display = 'flex';
+    document.getElementById('d-archivo').value = '';
+    document.getElementById('file-drop-text').textContent = 'Haz clic aqui o arrastra un archivo';
+    document.getElementById('drop-zone').style.borderColor = '#d0d7e2';
+    document.getElementById('upload-progress').style.display = 'none';
+}
+
+function cerrarModalDoc() {
+    document.getElementById('modal-doc').style.display = 'none';
+}
+
+function mostrarArchivoSeleccionado(input) {
+    if (input.files && input.files[0]) {
+        const f = input.files[0];
+        const kb = Math.round(f.size / 1024);
+        document.getElementById('file-drop-text').textContent = f.name + ' (' + kb + ' KB)';
+        document.getElementById('drop-zone').style.borderColor = '#27ae60';
+    }
+}
+
+//Drag and drop
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.style.background = '#e8f5e9';
+});
+dropZone.addEventListener('dragleave', () => {
+    dropZone.style.background = '#f8fafd';
+});
+dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.style.background = '#f8fafd';
+    const files = e.dataTransfer.files;
+    if (files.length) {
+        document.getElementById('d-archivo').files = files;
+        mostrarArchivoSeleccionado(document.getElementById('d-archivo'));
+    }
+});
+
+function subirDocumento() {
+    const idTramite = document.getElementById('d-tramite').value;
+    const tipodoc   = document.getElementById('d-tipo').value;
+    const archivo   = document.getElementById('d-archivo').files[0];
+
+    if (!idTramite) { alert('Ingresa el ID del tramite.'); return; }
+    if (!archivo)   { alert('Selecciona un archivo primero.'); return; }
+
+    const formData = new FormData();
+    formData.append('id_tramite',     idTramite);
+    formData.append('tipo_documento', tipodoc);
+    formData.append('archivo',        archivo);
+
+    const btn = document.getElementById('btn-subir');
+    btn.disabled = true;
+    btn.textContent = 'Subiendo...';
+
+    document.getElementById('upload-progress').style.display = 'block';
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/documentos');
+
+    xhr.upload.onprogress = function(e) {
+        if (e.lengthComputable) {
+            const pct = Math.round(e.loaded / e.total * 100);
+            document.getElementById('progress-bar').style.width = pct + '%';
+            document.getElementById('progress-text').textContent = 'Subiendo... ' + pct + '%';
+        }
+    };
+
+    xhr.onload = function() {
+        btn.disabled = false;
+        btn.textContent = 'Subir archivo';
+        if (xhr.status === 200) {
+            const data = JSON.parse(xhr.responseText);
+            if (data.ok) {
+                cerrarModalDoc();
+                mostrarToast('Archivo subido correctamente: ' + data.nombre, 'ok');
+                cargarDocumentos();
+                cargarStats();
+            } else {
+                mostrarToast('Error: ' + data.error, 'err');
+            }
+        } else {
+            mostrarToast('Error al subir el archivo.', 'err');
+        }
+    };
+
+    xhr.send(formData);
+}
+
+function eliminarDoc(id) {
+    if (!confirm('Eliminar documento #' + id + '? Tambien se borrara el archivo del servidor.')) return;
+    fetch('/api/documentos/' + id, { method: 'DELETE' })
+        .then(r => r.json()).then(d => {
+        if (d.ok) {
+            mostrarToast('Documento eliminado', 'ok');
+            cargarDocumentos();
+            cargarStats();
+        }
+    });
+}
+
+function cargarStats() {
+    fetch('/api/documentos/stats').then(r => r.json()).then(data => {
+        document.getElementById('stat-total-docs').textContent   = data.total;
+        document.getElementById('stat-tipos-docs').textContent   = data.por_tipo.length;
+        document.getElementById('stat-tramites-docs').textContent= data.por_tramite.length;
+
+        const max1 = Math.max(...data.por_tipo.map(d => d.total));
+        document.getElementById('chart-doc-tipo').innerHTML =
+            data.por_tipo.map(d => `
+                <div class="bar-row">
+                    <div class="bar-label">${d.tipo_documento}</div>
+                    <div class="bar-track">
+                        <div class="bar-fill" style="width:${d.total/max1*100}%"></div>
+                    </div>
+                    <div class="bar-value">${d.total}</div>
+                </div>
+            `).join('');
+
+        const max2 = Math.max(...data.por_tramite.map(d => d.total));
+        document.getElementById('chart-doc-tramite').innerHTML =
+            data.por_tramite.map(d => `
+                <div class="bar-row">
+                    <div class="bar-label" title="${d.nombre_tramite}">${d.nombre_tramite.substring(0,20)}</div>
+                    <div class="bar-track">
+                        <div class="bar-fill bar-fill-green" style="width:${d.total/max2*100}%"></div>
+                    </div>
+                    <div class="bar-value">${d.total}</div>
+                </div>
+            `).join('');
+    });
+}
+
+cargarDocumentos();
+cargarStats();
+</script>
+{% endblock %}

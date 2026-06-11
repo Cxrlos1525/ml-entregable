@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% block title %}Tramites - Municipalidad Yau{% endblock %}
+{% block page_title %}Gestion de Tramites{% endblock %}
+
+{% block content %}
+<div class="toolbar">
+    <div class="toolbar-filters">
+        <select id="filtro-estado" onchange="cargarTramites()">
+            <option value="">Todos los estados</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="en_proceso">En proceso</option>
+            <option value="resuelto">Resuelto</option>
+            <option value="rechazado">Rechazado</option>
+        </select>
+        <select id="filtro-prioridad" onchange="cargarTramites()">
+            <option value="">Todas las prioridades</option>
+            <option value="alta">Alta</option>
+            <option value="media">Media</option>
+            <option value="baja">Baja</option>
+        </select>
+    </div>
+    <button class="btn btn-primary" onclick="abrirModalNuevo()">+ Nuevo Tramite</button>
+</div>
+
+<div class="card">
+    <div class="card-body" style="padding:0">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Ciudadano</th>
+                    <th>DNI</th>
+                    <th>Tipo de tramite</th>
+                    <th>Fecha ingreso</th>
+                    <th>Dias espera</th>
+                    <th>Prioridad</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-tramites">
+                <tr><td colspan="9" class="loading-cell">Cargando tramites...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="pagination" id="paginacion"></div>
+</div>
+
+<!-- Modal nuevo tramite -->
+<div id="modal-tramite" class="modal" style="display:none">
+    <div class="modal-overlay" onclick="cerrarModal()"></div>
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>Registrar Nuevo Tramite</h3>
+            <button class="modal-close" onclick="cerrarModal()">x</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>DNI del ciudadano</label>
+                <div style="display:flex;gap:8px">
+                    <input type="text" id="f-dni" placeholder="Ej: 12345678" maxlength="8">
+                    <button class="btn btn-secondary" onclick="buscarCiudadano()">Buscar</button>
+                </div>
+            </div>
+            <div id="ciudadano-info" style="display:none" class="info-box"></div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Nombre</label>
+                    <input type="text" id="f-nombre" placeholder="Nombre">
+                </div>
+                <div class="form-group">
+                    <label>Apellido</label>
+                    <input type="text" id="f-apellido" placeholder="Apellido">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Telefono</label>
+                    <input type="text" id="f-telefono" placeholder="Opcional">
+                </div>
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="text" id="f-email" placeholder="Opcional">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Tipo de tramite</label>
+                <select id="f-tipo"></select>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Dias en espera</label>
+                    <input type="number" id="f-dias" value="0" min="0">
+                </div>
+                <div class="form-group">
+                    <label>N de documentos</label>
+                    <input type="number" id="f-docs" value="1" min="1">
+                </div>
+                <div class="form-group">
+                    <label>Reclamos previos</label>
+                    <input type="number" id="f-reclamos" value="0" min="0">
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="cerrarModal()">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarTramite()">Registrar y Clasificar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal cambiar estado -->
+<div id="modal-estado" class="modal" style="display:none">
+    <div class="modal-overlay" onclick="cerrarModalEstado()"></div>
+    <div class="modal-box modal-sm">
+        <div class="modal-header">
+            <h3>Actualizar Estado</h3>
+            <button class="modal-close" onclick="cerrarModalEstado()">x</button>
+        </div>
+        <div class="modal-body">
+            <p>Tramite ID: <strong id="modal-id-tramite"></strong></p>
+            <div class="form-group">
+                <label>Nuevo estado</label>
+                <select id="nuevo-estado">
+                    <option value="pendiente">Pendiente</option>
+                    <option value="en_proceso">En proceso</option>
+                    <option value="resuelto">Resuelto</option>
+                    <option value="rechazado">Rechazado</option>
+                </select>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="cerrarModalEstado()">Cancelar</button>
+            <button class="btn btn-primary" onclick="actualizarEstado()">Guardar</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let paginaActual = 1;
+let tramiteSeleccionado = null;
+
+function cargarTramites(page = 1) {
+    paginaActual = page;
+    const estado = document.getElementById('filtro-estado').value;
+    const prioridad = document.getElementById('filtro-prioridad').value;
+    let url = `/api/tramites?page=${page}`;
+    if (estado) url += `&estado=${estado}`;
+    if (prioridad) url += `&prioridad=${prioridad}`;
+
+    fetch(url).then(r => r.json()).then(data => {
+        const tbody = document.getElementById('tabla-tramites');
+        if (data.tramites.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" class="loading-cell">No se encontraron tramites</td></tr>';
+            return;
+        }
+        tbody.innerHTML = data.tramites.map(t => `
+            <tr>
+                <td><strong>#${t.id_tramite}</strong></td>
+                <td>${t.ciudadano}</td>
+                <td>${t.dni}</td>
+                <td>${t.nombre_tramite}</td>
+                <td>${t.fecha_ingreso}</td>
+                <td>${t.dias_espera} dias</td>
+                <td>${badgePrioridad(t.prioridad_predicha)}</td>
+                <td>${badgeEstado(t.estado)}</td>
+                <td>
+                    <button class="btn-tabla" onclick="abrirModalEstado(${t.id_tramite}, '${t.estado}')">
+                        Cambiar estado
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+
+        renderPaginacion(data.page, data.pages);
+    });
+}
+
+function badgePrioridad(p) {
+    if (!p) return '<span class="badge badge-sin">Sin clasificar</span>';
+    const cls = { alta: 'badge-alta', media: 'badge-media', baja: 'badge-baja' };
+    return `<span class="badge ${cls[p] || ''}">${p.toUpperCase()}</span>`;
+}
+
+function badgeEstado(e) {
+    const cls = {
+        pendiente: 'badge-pendiente',
+        en_proceso: 'badge-proceso',
+        resuelto: 'badge-resuelto',
+        rechazado: 'badge-rechazado'
+    };
+    return `<span class="badge ${cls[e] || ''}">${e.replace('_', ' ')}</span>`;
+}
+
+function renderPaginacion(actual, total) {
+    const div = document.getElementById('paginacion');
+    if (total <= 1) { div.innerHTML = ''; return; }
+    let html = '';
+    for (let i = 1; i <= total; i++) {
+        html += `<button class="page-btn ${i === actual ? 'active' : ''}"
+                         onclick="cargarTramites(${i})">${i}</button>`;
+    }
+    div.innerHTML = html;
+}
+
+function abrirModalNuevo() {
+    document.getElementById('modal-tramite').style.display = 'flex';
+    cargarTipos();
+}
+
+function cerrarModal() {
+    document.getElementById('modal-tramite').style.display = 'none';
+}
+
+function abrirModalEstado(id, estadoActual) {
+    tramiteSeleccionado = id;
+    document.getElementById('modal-id-tramite').textContent = id;
+    document.getElementById('nuevo-estado').value = estadoActual;
+    document.getElementById('modal-estado').style.display = 'flex';
+}
+
+function cerrarModalEstado() {
+    document.getElementById('modal-estado').style.display = 'none';
+}
+
+function cargarTipos() {
+    fetch('/api/tipos_tramite').then(r => r.json()).then(data => {
+        const sel = document.getElementById('f-tipo');
+        sel.innerHTML = data.tipos.map(t =>
+            `<option value="${t.id_tipo}">${t.nombre_tramite}</option>`
+        ).join('');
+    });
+}
+
+function buscarCiudadano() {
+    const dni = document.getElementById('f-dni').value.trim();
+    if (!dni) return;
+    fetch(`/api/ciudadanos/buscar?dni=${dni}`)
+        .then(r => r.json()).then(data => {
+        const box = document.getElementById('ciudadano-info');
+        if (data.found) {
+            const c = data.ciudadano;
+            document.getElementById('f-nombre').value = c.nombre;
+            document.getElementById('f-apellido').value = c.apellido;
+            document.getElementById('f-telefono').value = c.telefono || '';
+            document.getElementById('f-email').value = c.email || '';
+            box.style.display = 'block';
+            box.innerHTML = `Ciudadano encontrado: <strong>${c.nombre} ${c.apellido}</strong>`;
+            box.className = 'info-box info-ok';
+        } else {
+            box.style.display = 'block';
+            box.innerHTML = 'Ciudadano no registrado. Complete los datos para registrarlo.';
+            box.className = 'info-box info-warn';
+        }
+    });
+}
+
+function guardarTramite() {
+    const body = {
+        dni: document.getElementById('f-dni').value,
+        nombre: document.getElementById('f-nombre').value,
+        apellido: document.getElementById('f-apellido').value,
+        telefono: document.getElementById('f-telefono').value,
+        email: document.getElementById('f-email').value,
+        id_tipo: document.getElementById('f-tipo').value,
+        dias_espera: document.getElementById('f-dias').value,
+        num_documentos: document.getElementById('f-docs').value,
+        reclamos_previos: document.getElementById('f-reclamos').value
+    };
+
+    if (!body.dni || !body.nombre || !body.apellido) {
+        alert('Completa DNI, nombre y apellido.');
+        return;
+    }
+
+    fetch('/api/tramites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    }).then(r => r.json()).then(data => {
+        if (data.ok) {
+            cerrarModal();
+            const msg = data.prioridad
+                ? `Tramite #${data.id_tramite} registrado con prioridad: ${data.prioridad.toUpperCase()}`
+                : `Tramite #${data.id_tramite} registrado.`;
+            mostrarToast(msg, 'ok');
+            cargarTramites(paginaActual);
+        }
+    });
+}
+
+function actualizarEstado() {
+    const estado = document.getElementById('nuevo-estado').value;
+    fetch(`/api/tramites/${tramiteSeleccionado}/estado`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ estado })
+    }).then(r => r.json()).then(data => {
+        if (data.ok) {
+            cerrarModalEstado();
+            mostrarToast('Estado actualizado correctamente', 'ok');
+            cargarTramites(paginaActual);
+        }
+    });
+}
+
+cargarTramites();
+</script>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Ciudadanos - Municipalidad Yau{% endblock %}
+{% block page_title %}Registro de Ciudadanos{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">Ciudadanos registrados en el sistema</div>
+    <div class="card-body" style="padding:0">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th>DNI</th>
+                    <th>Nombre completo</th>
+                    <th>Telefono</th>
+                    <th>Email</th>
+                    <th>Total tramites</th>
+                    <th>Canal notificacion</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-ciudadanos">
+                <tr><td colspan="6" class="loading-cell">Cargando ciudadanos...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+fetch('/api/ciudadanos').then(r => r.json()).then(data => {
+    const tbody = document.getElementById('tabla-ciudadanos');
+    tbody.innerHTML = data.ciudadanos.map(c => {
+        const canal = c.email ? 'Email' : (c.telefono ? 'SMS' : 'Sistema');
+        const canalBadge = c.email
+            ? '<span class="badge badge-resuelto">Email</span>'
+            : c.telefono
+                ? '<span class="badge badge-proceso">SMS</span>'
+                : '<span class="badge badge-sin">Sistema</span>';
+        return `
+            <tr>
+                <td><strong>${c.dni}</strong></td>
+                <td>${c.nombre} ${c.apellido}</td>
+                <td>${c.telefono || '-'}</td>
+                <td>${c.email || '-'}</td>
+                <td>${c.total_tramites}</td>
+                <td>${canalBadge}</td>
+            </tr>
+        `;
+    }).join('');
+});
+</script>
+{% endblock %}

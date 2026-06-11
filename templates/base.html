@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Sistema ML - Municipalidad Yau{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<nav class="sidebar">
+    <div class="sidebar-header">
+        <div class="logo-icon">M</div>
+        <div>
+            <div class="logo-title">Municipalidad</div>
+            <div class="logo-sub">Yau - Sistema ML</div>
+        </div>
+    </div>
+
+    <ul class="nav-menu">
+        <li>
+            <a href="/dashboard" class="nav-link {% if request.path == '/dashboard' %}active{% endif %}">
+                <span class="nav-icon">&#9636;</span> Dashboard
+            </a>
+        </li>
+        <li>
+            <a href="/tramites" class="nav-link {% if request.path == '/tramites' %}active{% endif %}">
+                <span class="nav-icon">&#9636;</span> Tramites
+            </a>
+        </li>
+        <li>
+            <a href="/ciudadanos" class="nav-link {% if request.path == '/ciudadanos' %}active{% endif %}">
+                <span class="nav-icon">&#9636;</span> Ciudadanos
+            </a>
+        </li>
+        <li>
+            <a href="/notificaciones" class="nav-link {% if request.path == '/notificaciones' %}active{% endif %}">
+                <span class="nav-icon">&#9636;</span> Notificaciones
+            </a>
+        </li>
+        <li>
+            <a href="/modelo" class="nav-link {% if request.path == '/modelo' %}active{% endif %}">
+                <span class="nav-icon">&#9636;</span> Modelo ML
+            </a>
+        </li>
+        <li>
+            <a href="/documentos" class="nav-link {% if request.path == '/documentos' %}active{% endif %}">
+                <span class="nav-icon">&#9636;</span> Documentos
+            </a>
+        </li>
+        <li>
+            <a href="/curriculos" class="nav-link {% if request.path == '/curriculos' %}active{% endif %}">
+                <span class="nav-icon">&#9636;</span> Curriculos
+            </a>
+        </li>
+    </ul>
+
+    <div class="sidebar-footer">
+        Sistema v1.0 &copy; SENATI 2026
+    </div>
+</nav>
+
+<main class="main-content">
+    <header class="topbar">
+        <div class="topbar-title">{% block page_title %}{% endblock %}</div>
+        <div class="topbar-right">
+            <span class="badge-sistema">Sistema Activo</span>
+        </div>
+    </header>
+
+    <div class="content-area">
+        {% block content %}{% endblock %}
+    </div>
+</main>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

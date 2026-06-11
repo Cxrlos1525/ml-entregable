@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}Curriculos - Municipalidad Yau{% endblock %}
+{% block page_title %}Seleccion de Curriculos con ML{% endblock %}
+
+{% block content %}
+
+<div class="dashboard-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px">
+    <div class="stat-card stat-total">
+        <div class="stat-label">Total postulantes</div>
+        <div class="stat-value" id="cv-total">...</div>
+    </div>
+    <div class="stat-card stat-resuelto">
+        <div class="stat-label">Aptos</div>
+        <div class="stat-value" id="cv-aptos">...</div>
+    </div>
+    <div class="stat-card stat-pendiente">
+        <div class="stat-label">En revision</div>
+        <div class="stat-value" id="cv-revision">...</div>
+    </div>
+    <div class="stat-card stat-alta">
+        <div class="stat-label">No aptos</div>
+        <div class="stat-value" id="cv-noapto">...</div>
+    </div>
+</div>
+
+<div class="charts-row" style="margin-bottom:20px">
+    <div class="card">
+        <div class="card-header">Postulantes por puesto</div>
+        <div class="card-body">
+            <div id="chart-cv-puesto"></div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">Como clasifica el modelo</div>
+        <div class="card-body" style="font-size:13px;color:#555;line-height:1.8">
+            <p><strong style="color:#27ae60">APTO</strong> — experiencia + educacion + certificados + puntaje de entrevista superan el umbral del modelo.</p>
+            <br>
+            <p><strong style="color:#f39c12">EN REVISION</strong> — el postulante tiene potencial pero le falta alguna condicion clave.</p>
+            <br>
+            <p><strong style="color:#e74c3c">NO APTO</strong> — el perfil no cumple los requisitos minimos para el puesto solicitado.</p>
+            <br>
+            <p style="color:#888">El modelo Random Forest analiza 4 variables: anos de experiencia, nivel de educacion, certificados adicionales y puntaje de entrevista.</p>
+        </div>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="toolbar-filters">
+        <select id="filtro-resultado" onchange="cargarPostulantes()">
+            <option value="">Todos los resultados</option>
+            <option value="apto">Aptos</option>
+            <option value="en_revision">En revision</option>
+            <option value="no_apto">No aptos</option>
+        </select>
+    </div>
+    <button class="btn btn-primary" onclick="abrirModalCV()">+ Registrar postulante</button>
+</div>
+
+<div class="card">
+    <div class="card-body" style="padding:0">
+        <table class="tabla">
+            <thead>
+                <tr>
+                    <th>DNI</th>
+                    <th>Nombre</th>
+                    <th>Edad</th>
+                    <th>Puesto solicitado</th>
+                    <th>Experiencia</th>
+                    <th>Educacion</th>
+                    <th>Certificados</th>
+                    <th>Puntaje entrevista</th>
+                    <th>Resultado ML</th>
+                    <th>Fecha</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-cv">
+                <tr><td colspan="10" class="loading-cell">Cargando postulantes...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal nuevo postulante -->
+<div id="modal-cv" class="modal" style="display:none">
+    <div class="modal-overlay" onclick="cerrarModalCV()"></div>
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>Registrar Postulante</h3>
+            <button class="modal-close" onclick="cerrarModalCV()">x</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>DNI</label>
+                    <input type="text" id="cv-dni" placeholder="Ej: 45678901" maxlength="8">
+                </div>
+                <div class="form-group">
+                    <label>Edad</label>
+                    <input type="number" id="cv-edad" placeholder="Ej: 28" min="18" max="70">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Nombre</label>
+                    <input type="text" id="cv-nombre" placeholder="Nombre">
+                </div>
+                <div class="form-group">
+                    <label>Apellido</label>
+                    <input type="text" id="cv-apellido" placeholder="Apellido">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Puesto al que postula</label>
+                <select id="cv-puesto">
+                    <option>Tecnico administrativo</option>
+                    <option>Asistente contable</option>
+                    <option>Inspector municipal</option>
+                    <option>Secretaria</option>
+                    <option>Chofer</option>
+                    <option>Ingeniero de obras</option>
+                    <option>Informatico</option>
+                    <option>Asesor legal</option>
+                </select>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Anos de experiencia</label>
+                    <input type="number" id="cv-exp" value="0" min="0" max="40">
+                </div>
+                <div class="form-group">
+                    <label>Nivel de educacion</label>
+                    <select id="cv-edu">
+                        <option value="1">Secundaria completa</option>
+                        <option value="2">Tecnico superior</option>
+                        <option value="3">Bachiller universitario</option>
+                        <option value="4">Titulado / Postgrado</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Tiene certificados adicionales</label>
+                    <select id="cv-cert">
+                        <option value="0">No</option>
+                        <option value="1">Si</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Puntaje de entrevista (0-100)</label>
+                    <input type="number" id="cv-puntaje" value="50" min="0" max="100">
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="cerrarModalCV()">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarPostulante()">Registrar y Evaluar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal resultado -->
+<div id="modal-resultado" class="modal" style="display:none">
+    <div class="modal-overlay" onclick="document.getElementById('modal-resultado').style.display='none'"></div>
+    <div class="modal-box modal-sm">
+        <div class="modal-header">
+            <h3>Resultado de evaluacion ML</h3>
+            <button class="modal-close" onclick="document.getElementById('modal-resultado').style.display='none'">x</button>
+        </div>
+        <div class="modal-body" id="resultado-cv-body" style="text-align:center;padding:30px 20px">
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const eduLabel = {'1':'Secundaria','2':'Tecnico','3':'Bachiller','4':'Titulado'};
+
+function cargarPostulantes() {
+    const resultado = document.getElementById('filtro-resultado').value;
+    let url = '/api/curriculos';
+    if (resultado) url += '?resultado=' + resultado;
+    fetch(url).then(r => r.json()).then(data => {
+        const tbody = document.getElementById('tabla-cv');
+        if (!data.postulantes.length) {
+            tbody.innerHTML = '<tr><td colspan="10" class="loading-cell">No se encontraron postulantes</td></tr>';
+            return;
+        }
+        tbody.innerHTML = data.postulantes.map(p => {
+            const res = p.resultado_predicho;
+            const badgeClass = res === 'apto' ? 'badge-resuelto'
+                             : res === 'en_revision' ? 'badge-media'
+                             : 'badge-alta';
+            const resLabel = res === 'en_revision' ? 'En revision' : res;
+            return `
+                <tr>
+                    <td>${p.dni}</td>
+                    <td><strong>${p.nombre} ${p.apellido}</strong></td>
+                    <td>${p.edad} anos</td>
+                    <td>${p.puesto}</td>
+                    <td>${p.anios_experiencia} anos</td>
+                    <td>${eduLabel[p.nivel_educacion] || p.nivel_educacion}</td>
+                    <td>${p.tiene_certificados ? 'Si' : 'No'}</td>
+                    <td>
+                        <div style="background:#eef1f6;border-radius:4px;height:16px;width:80px;display:inline-block">
+                            <div style="background:#2E75B6;height:100%;border-radius:4px;width:${p.puntaje_entrevista}%"></div>
+                        </div>
+                        <span style="font-size:12px;font-weight:600;margin-left:4px">${p.puntaje_entrevista}</span>
+                    </td>
+                    <td><span class="badge ${badgeClass}">${resLabel.toUpperCase()}</span></td>
+                    <td>${p.fecha_postulacion}</td>
+                </tr>
+            `;
+        }).join('');
+    });
+}
+
+function abrirModalCV() {
+    document.getElementById('modal-cv').style.display = 'flex';
+}
+
+function cerrarModalCV() {
+    document.getElementById('modal-cv').style.display = 'none';
+}
+
+function guardarPostulante() {
+    const body = {
+        dni:               document.getElementById('cv-dni').value,
+        nombre:            document.getElementById('cv-nombre').value,
+        apellido:          document.getElementById('cv-apellido').value,
+        edad:              document.getElementById('cv-edad').value,
+        puesto:            document.getElementById('cv-puesto').value,
+        anios_experiencia: document.getElementById('cv-exp').value,
+        nivel_educacion:   document.getElementById('cv-edu').value,
+        tiene_certificados:document.getElementById('cv-cert').value,
+        puntaje_entrevista:document.getElementById('cv-puntaje').value
+    };
+
+    if (!body.dni || !body.nombre || !body.apellido || !body.edad) {
+        alert('Completa DNI, nombre, apellido y edad.');
+        return;
+    }
+
+    fetch('/api/curriculos', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+    }).then(r => r.json()).then(data => {
+        if (data.ok) {
+            cerrarModalCV();
+            cargarPostulantes();
+
+            const res = data.resultado;
+            const colores = {apto:'#27ae60', en_revision:'#f39c12', no_apto:'#e74c3c'};
+            const iconos  = {apto:'&#10004;', en_revision:'&#9888;', no_apto:'&#10008;'};
+            const textos  = {
+                apto: 'El postulante cumple el perfil requerido.',
+                en_revision: 'El postulante requiere evaluacion adicional.',
+                no_apto: 'El postulante no cumple los requisitos minimos.'
+            };
+            const resLabel = res === 'en_revision' ? 'EN REVISION' : res.toUpperCase();
+            document.getElementById('resultado-cv-body').innerHTML = `
+                <div style="font-size:48px;margin-bottom:12px;color:${colores[res]}">${iconos[res]}</div>
+                <div style="font-size:26px;font-weight:700;color:${colores[res]};margin-bottom:12px">
+                    ${resLabel}
+                </div>
+                <p style="color:#666;font-size:14px">${textos[res]}</p>
+                <button class="btn btn-primary" style="margin-top:20px"
+                        onclick="document.getElementById('modal-resultado').style.display='none'">
+                    Cerrar
+                </button>
+            `;
+            document.getElementById('modal-resultado').style.display = 'flex';
+        }
+    });
+}
+
+//Stats
+fetch('/api/curriculos/stats').then(r => r.json()).then(data => {
+    document.getElementById('cv-total').textContent   = data.total;
+    document.getElementById('cv-aptos').textContent   = data.aptos;
+    document.getElementById('cv-revision').textContent= data.en_revision;
+    document.getElementById('cv-noapto').textContent  = data.no_apto;
+
+    const max = Math.max(...data.por_puesto.map(d => d.total));
+    document.getElementById('chart-cv-puesto').innerHTML =
+        data.por_puesto.map(d => `
+            <div class="bar-row">
+                <div class="bar-label" title="${d.puesto}">${d.puesto.substring(0,22)}</div>
+                <div class="bar-track">
+                    <div class="bar-fill" style="width:${d.total/max*100}%"></div>
+                </div>
+                <div class="bar-value">${d.total}</div>
+            </div>
+        `).join('');
+});
+
+cargarPostulantes();
+</script>
+{% endblock %}

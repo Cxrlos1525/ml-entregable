@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Modelo ML - Municipalidad Yau{% endblock %}
+{% block page_title %}Modelo de Machine Learning{% endblock %}
+
+{% block content %}
+<div class="ml-grid">
+    <div class="card">
+        <div class="card-header">Informacion del modelo</div>
+        <div class="card-body">
+            <div class="ml-info-row"><span class="ml-info-label">Algoritmo</span><span class="ml-info-val">Random Forest Classifier</span></div>
+            <div class="ml-info-row"><span class="ml-info-label">Libreria</span><span class="ml-info-val">scikit-learn</span></div>
+            <div class="ml-info-row"><span class="ml-info-label">Arboles</span><span class="ml-info-val">100 estimadores</span></div>
+            <div class="ml-info-row"><span class="ml-info-label">Profundidad max</span><span class="ml-info-val">8 niveles</span></div>
+            <div class="ml-info-row"><span class="ml-info-label">Clases</span><span class="ml-info-val">alta / media / baja</span></div>
+            <div class="ml-info-row"><span class="ml-info-label">Split entrenamiento</span><span class="ml-info-val">80% train / 20% test</span></div>
+            <div class="ml-info-row">
+                <span class="ml-info-label">Accuracy actual</span>
+                <span class="ml-info-val accuracy-val" id="accuracy-val">Calculando...</span>
+            </div>
+            <div style="margin-top:20px">
+                <button class="btn btn-primary" onclick="reentrenar()">Re-entrenar modelo</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Importancia de variables (features)</div>
+        <div class="card-body">
+            <div id="chart-importancia">Cargando...</div>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top:20px">
+    <div class="card-header">Probar el modelo con datos nuevos</div>
+    <div class="card-body">
+        <p style="color:#666;margin-bottom:16px">
+            Ingresa los datos de un tramite hipotetico para ver que prioridad le asignaria el modelo.
+        </p>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Dias en espera</label>
+                <input type="number" id="t-dias" value="15" min="0">
+            </div>
+            <div class="form-group">
+                <label>Num documentos</label>
+                <input type="number" id="t-docs" value="3" min="1">
+            </div>
+            <div class="form-group">
+                <label>Reclamos previos</label>
+                <input type="number" id="t-reclamos" value="1" min="0">
+            </div>
+            <div class="form-group">
+                <label>Tipo de tramite</label>
+                <select id="t-tipo"></select>
+            </div>
+        </div>
+        <button class="btn btn-primary" onclick="probarModelo()">Predecir prioridad</button>
+        <div id="resultado-prediccion" style="display:none;margin-top:16px"></div>
+    </div>
+</div>
+
+<div class="card" style="margin-top:20px">
+    <div class="card-header">Como funciona el modelo</div>
+    <div class="card-body">
+        <div class="explicacion-grid">
+            <div class="explicacion-item">
+                <div class="exp-num">1</div>
+                <div>
+                    <strong>Recoleccion de datos</strong>
+                    <p>Se cargan los tramites historicos ya resueltos de la base de datos SQLite.
+                    Solo se usan tramites con estado 'resuelto' o 'rechazado' porque ya tienen
+                    la prioridad real asignada por el funcionario.</p>
+                </div>
+            </div>
+            <div class="explicacion-item">
+                <div class="exp-num">2</div>
+                <div>
+                    <strong>Preparacion de datos</strong>
+                    <p>Se extraen 4 variables de entrada: dias_espera, num_documentos,
+                    reclamos_previos e id_tipo. La variable objetivo (prioridad) se
+                    convierte de texto a numero usando LabelEncoder.</p>
+                </div>
+            </div>
+            <div class="explicacion-item">
+                <div class="exp-num">3</div>
+                <div>
+                    <strong>Entrenamiento</strong>
+                    <p>El 80% de los datos se usa para entrenar 100 arboles de decision
+                    independientes. Cada arbol aprende una combinacion diferente de
+                    las variables para clasificar la prioridad.</p>
+                </div>
+            </div>
+            <div class="explicacion-item">
+                <div class="exp-num">4</div>
+                <div>
+                    <strong>Evaluacion</strong>
+                    <p>El 20% restante se usa para medir el accuracy del modelo.
+                    Con los datos actuales se obtuvo 93.55% de accuracy y 100%
+                    de recall para tramites de alta prioridad.</p>
+                </div>
+            </div>
+            <div class="explicacion-item">
+                <div class="exp-num">5</div>
+                <div>
+                    <strong>Prediccion</strong>
+                    <p>Cuando llega un tramite nuevo, el modelo vota entre los 100 arboles
+                    y elige la prioridad con mas votos. Esta prioridad se guarda en la
+                    base de datos y activa el sistema de notificaciones.</p>
+                </div>
+            </div>
+            <div class="explicacion-item">
+                <div class="exp-num">6</div>
+                <div>
+                    <strong>Re-entrenamiento</strong>
+                    <p>Periodicamente el modelo se re-entrena incorporando los nuevos
+                    tramites resueltos. Esto permite que el sistema mejore continuamente
+                    con la experiencia real de la municipalidad.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+fetch('/api/dashboard/stats').then(r => r.json()).then(data => {
+    document.getElementById('accuracy-val').textContent = data.stats.accuracy_modelo + '%';
+});
+
+fetch('/api/modelo/importancia').then(r => r.json()).then(data => {
+    const container = document.getElementById('chart-importancia');
+    if (!data.importancia || data.importancia.length === 0) {
+        container.innerHTML = '<p>Entrena el modelo primero.</p>';
+        return;
+    }
+    const max = Math.max(...data.importancia.map(d => d.valor));
+    container.innerHTML = data.importancia.map(d => `
+        <div class="bar-row">
+            <div class="bar-label">${d.variable}</div>
+            <div class="bar-track">
+                <div class="bar-fill bar-fill-green" style="width:${d.valor/max*100}%"></div>
+            </div>
+            <div class="bar-value">${d.valor}%</div>
+        </div>
+    `).join('');
+});
+
+fetch('/api/tipos_tramite').then(r => r.json()).then(data => {
+    const sel = document.getElementById('t-tipo');
+    sel.innerHTML = data.tipos.map(t =>
+        `<option value="${t.id_tipo}">${t.nombre_tramite}</option>`
+    ).join('');
+});
+
+function probarModelo() {
+    const body = {
+        dias_espera: parseInt(document.getElementById('t-dias').value),
+        num_documentos: parseInt(document.getElementById('t-docs').value),
+        reclamos_previos: parseInt(document.getElementById('t-reclamos').value),
+        id_tipo: parseInt(document.getElementById('t-tipo').value)
+    };
+    fetch('/api/tramites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            dni: '99999999',
+            nombre: 'Demo',
+            apellido: 'Test',
+            ...body
+        })
+    }).then(r => r.json()).then(data => {
+        const div = document.getElementById('resultado-prediccion');
+        div.style.display = 'block';
+        const colores = { alta: '#e74c3c', media: '#f39c12', baja: '#27ae60' };
+        const color = colores[data.prioridad] || '#666';
+        div.innerHTML = `
+            <div style="padding:16px;border-radius:8px;background:#f8f9fa;border-left:4px solid ${color}">
+                <strong>Resultado de la prediccion:</strong><br>
+                El modelo clasifico este tramite como
+                <strong style="color:${color};font-size:18px"> ${(data.prioridad || 'sin clasificar').toUpperCase()}</strong>
+                <br><small style="color:#888">Tramite de prueba ID: #${data.id_tramite}</small>
+            </div>
+        `;
+    });
+}
+
+function reentrenar() {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.textContent = 'Entrenando...';
+    fetch('/api/modelo/entrenar', { method: 'POST' })
+        .then(r => r.json()).then(data => {
+        btn.disabled = false;
+        btn.textContent = 'Re-entrenar modelo';
+        if (data.ok) {
+            document.getElementById('accuracy-val').textContent = data.accuracy + '%';
+            mostrarToast('Modelo re-entrenado. Accuracy: ' + data.accuracy + '%', 'ok');
+        }
+    });
+}
+</script>
+{% endblock %}
